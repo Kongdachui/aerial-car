@@ -1,0 +1,32 @@
+name: build-apk
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build standard release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleStandardRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerial-standard-release
+          path: app/build/outputs/apk/standard/release/*.apk
+          if-no-files-found: error
