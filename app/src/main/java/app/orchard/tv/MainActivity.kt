@@ -360,8 +360,8 @@ class MainActivity : ComponentActivity() {
                     if (vm.overlay == Overlay.None && !vm.screensaverVisible) {
                         VehicleCard(
                             Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 64.dp, end = 24.dp),
+                                .align(Alignment.TopStart)
+                                .padding(top = 72.dp, start = 24.dp),
                         )
                     }
                 }
