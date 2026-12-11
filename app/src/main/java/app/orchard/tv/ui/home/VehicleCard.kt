@@ -1,13 +1,16 @@
 package app.orchard.tv.ui.home
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -21,6 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,10 +68,9 @@ private suspend fun readSample(client: VehicleDataClient): VehicleSample? = with
 }
 
 /**
- * 车辆信息卡片：车速 / 挡位 / 四轮胎压 / 总里程 / 续航 / 平均电耗。
+ * 车辆信息卡片：车速/挡位 + 车模型四轮胎压 + 续航/总里程/平均电耗。
  *
- * 叠加在首页右上角（状态胶囊下方）。车辆服务不可用（普通电视、或车机后门被清掉）时
- * 整张卡片不显示，不影响 Aerial 原有界面。
+ * 叠在首页左上角（时钟下方）。车辆服务不可用（普通电视、或车机后门被清掉）时整张卡片不显示。
  */
 @Composable
 fun VehicleCard(modifier: Modifier = Modifier) {
@@ -86,52 +93,145 @@ fun VehicleCard(modifier: Modifier = Modifier) {
 
     Column(
         modifier
-            .width(190.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(176.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(Palette.Glass)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
+        // 车速 + 挡位
         Row(verticalAlignment = Alignment.Bottom) {
             BasicText(
                 String.format(Locale.US, "%.0f", s.speedKmh),
-                style = Type.LargeTitle.copy(fontSize = 32.sp),
+                style = Type.LargeTitle.copy(fontSize = 34.sp),
             )
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(4.dp))
             BasicText(
                 "km/h",
                 style = Type.Caption,
-                modifier = Modifier.padding(bottom = 3.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
             )
             Spacer(Modifier.weight(1f))
-            BasicText(
-                gearLabel(s.gear),
-                style = Type.LargeTitle.copy(fontSize = 22.sp),
+            Column(horizontalAlignment = Alignment.End) {
+                BasicText(
+                    gearLabel(s.gear),
+                    style = Type.LargeTitle.copy(fontSize = 22.sp),
+                )
+                BasicText("挡位", style = Type.Caption.copy(fontSize = 7.sp))
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        // 车模 + 四轮胎压（标在对应轮胎位置）
+        Box(Modifier.fillMaxWidth().height(62.dp)) {
+            CarDiagram(
+                modifier = Modifier.align(Alignment.Center).size(30.dp, 54.dp),
+            )
+            TyreValue(
+                label = "FL",
+                kpa = s.tyresKpa[0],
+                modifier = Modifier.align(Alignment.TopStart),
+                alignment = Alignment.Start,
+            )
+            TyreValue(
+                label = "FR",
+                kpa = s.tyresKpa[1],
+                modifier = Modifier.align(Alignment.TopEnd),
+                alignment = Alignment.End,
+            )
+            TyreValue(
+                label = "RL",
+                kpa = s.tyresKpa[2],
+                modifier = Modifier.align(Alignment.BottomStart),
+                alignment = Alignment.Start,
+            )
+            TyreValue(
+                label = "RR",
+                kpa = s.tyresKpa[3],
+                modifier = Modifier.align(Alignment.BottomEnd),
+                alignment = Alignment.End,
             )
         }
 
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(3.dp))
 
+        // 续航 / 总里程
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            tyre("FL", s.tyresKpa[0])
-            tyre("FR", s.tyresKpa[1])
-            tyre("RL", s.tyresKpa[2])
-            tyre("RR", s.tyresKpa[3])
+            infoItem("续航", "${formatKm(s.rangeKm)} km")
+            infoItem("总里程", "${formatKm(s.odometerKm)} km")
         }
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(3.dp))
+        infoItem("平均电耗", String.format(Locale.US, "%.1f kWh/100km", s.consumption))
+    }
+}
 
+/** 俯视车模：车身 + 四个轮子。 */
+@Composable
+private fun CarDiagram(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val body = Palette.SecondaryLabel.copy(alpha = 0.30f)
+        val glass = Color.White.copy(alpha = 0.14f)
+        val wheel = Palette.SecondaryLabel.copy(alpha = 0.85f)
+        // 车身
+        drawRoundRect(
+            color = body,
+            topLeft = Offset(w * 0.22f, h * 0.02f),
+            size = Size(w * 0.56f, h * 0.96f),
+            cornerRadius = CornerRadius(w * 0.26f),
+            style = Stroke(width = 1.2.dp.toPx()),
+        )
+        // 前风挡
+        drawRoundRect(
+            color = glass,
+            topLeft = Offset(w * 0.30f, h * 0.16f),
+            size = Size(w * 0.40f, h * 0.13f),
+            cornerRadius = CornerRadius(w * 0.10f),
+        )
+        // 后风挡
+        drawRoundRect(
+            color = glass,
+            topLeft = Offset(w * 0.30f, h * 0.70f),
+            size = Size(w * 0.40f, h * 0.10f),
+            cornerRadius = CornerRadius(w * 0.08f),
+        )
+        // 四个轮子
+        val wheelW = w * 0.10f
+        val wheelH = h * 0.17f
+        val leftX = w * 0.10f
+        val rightX = w * 0.80f
+        val topY = h * 0.16f
+        val bottomY = h * 0.67f
+        drawRoundRect(color = wheel, topLeft = Offset(leftX, topY), size = Size(wheelW, wheelH), cornerRadius = CornerRadius(wheelW * 0.5f))
+        drawRoundRect(color = wheel, topLeft = Offset(rightX, topY), size = Size(wheelW, wheelH), cornerRadius = CornerRadius(wheelW * 0.5f))
+        drawRoundRect(color = wheel, topLeft = Offset(leftX, bottomY), size = Size(wheelW, wheelH), cornerRadius = CornerRadius(wheelW * 0.5f))
+        drawRoundRect(color = wheel, topLeft = Offset(rightX, bottomY), size = Size(wheelW, wheelH), cornerRadius = CornerRadius(wheelW * 0.5f))
+    }
+}
+
+@Composable
+private fun TyreValue(label: String, kpa: Float, modifier: Modifier = Modifier, alignment: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = alignment) {
+        BasicText(label, style = Type.Caption.copy(fontSize = 7.sp))
         BasicText(
-            String.format(
-                Locale.US,
-                "%.0f km · 续航 %.0f km · %.1f kWh/100km",
-                s.odometerKm,
-                s.rangeKm,
-                s.consumption,
-            ),
-            style = Type.Caption.copy(fontSize = 9.sp),
+            if (kpa <= 0f) "--" else String.format(Locale.US, "%.2f", kpa / 100f),
+            style = Type.Headline.copy(fontSize = 13.sp),
         )
     }
 }
+
+@Composable
+private fun infoItem(name: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(name, style = Type.Caption.copy(fontSize = 8.sp))
+        Spacer(Modifier.width(3.dp))
+        BasicText(value, style = Type.Headline.copy(fontSize = 10.sp))
+    }
+}
+
+private fun formatKm(km: Float): String = String.format(Locale.US, "%.0f", km)
 
 /** 挡位编码：P=0、R=1、N=2、D=3（车机实测确认）。 */
 private fun gearLabel(raw: Int): String = when (raw) {
@@ -140,17 +240,4 @@ private fun gearLabel(raw: Int): String = when (raw) {
     2 -> "N"
     3 -> "D"
     else -> if (raw < 0) "--" else raw.toString()
-}
-
-@Composable
-private fun tyre(label: String, kpa: Float) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BasicText(label, style = Type.Caption.copy(fontSize = 8.sp))
-        BasicText(
-            if (kpa <= 0f) "--" else String.format(Locale.US, "%.2f", kpa / 100f),
-            style = Type.Headline.copy(fontSize = 13.sp),
-            modifier = Modifier.padding(vertical = 1.dp),
-        )
-        BasicText("bar", style = Type.Caption.copy(fontSize = 7.sp))
-    }
 }
